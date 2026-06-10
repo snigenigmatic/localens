@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Localens</title>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #242736;
+  --border: #2e3144;
+  --text: #e4e4e7;
+  --text-dim: #9294a0;
+  --accent: #6c63ff;
+  --accent-hover: #7f78ff;
+  --green: #34d399;
+  --red: #f87171;
+  --yellow: #fbbf24;
+  --radius: 10px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+.container { max-width: 1100px; margin: 0 auto; padding: 24px 20px; }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+header h1 span { color: var(--accent); }
+.health-badge {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--surface2);
+  color: var(--text-dim);
+}
+.health-badge.ok { color: var(--green); border: 1px solid rgba(52,211,153,.3); }
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 3px;
+  margin-bottom: 24px;
+  width: fit-content;
+}
+.tab {
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all .15s;
+}
+.tab.active { background: var(--accent); color: #fff; }
+.tab:hover:not(.active) { color: var(--text); }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* Search panel */
+.search-box {
+  position: relative;
+  margin-bottom: 16px;
+}
+.search-box input {
+  width: 100%;
+  padding: 14px 18px 14px 44px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+  transition: border-color .15s;
+}
+.search-box input:focus { border-color: var(--accent); }
+.search-box input::placeholder { color: var(--text-dim); }
+.search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  font-size: 18px;
+}
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 13px;
+  margin-bottom: 16px;
+  cursor: pointer;
+  transition: all .2s;
+}
+.drop-zone.drag-over { border-color: var(--accent); background: rgba(108,99,255,.08); }
+.drop-zone input { display: none; }
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.filters label { font-size: 12px; color: var(--text-dim); margin-right: 4px; }
+.chip {
+  padding: 5px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all .15s;
+  user-select: none;
+}
+.chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.chip:hover:not(.active) { border-color: var(--text-dim); }
+
+.results-info {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+.results {
+  display: grid;
+  gap: 10px;
+}
+.result-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: center;
+  transition: border-color .15s;
+  cursor: pointer;
+}
+.result-card:hover { border-color: var(--accent); }
+.result-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+.result-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.result-body h3 { font-size: 13px; font-weight: 600; margin-bottom: 3px; word-break: break-all; }
+.result-body p { font-size: 12px; color: var(--text-dim); line-height: 1.4; }
+.result-meta {
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.result-meta .score { font-weight: 600; color: var(--accent); font-size: 13px; }
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+.badge.text { background: rgba(52,211,153,.15); color: var(--green); }
+.badge.image { background: rgba(108,99,255,.15); color: var(--accent); }
+.badge.audio { background: rgba(251,191,36,.15); color: var(--yellow); }
+.badge.video { background: rgba(248,113,113,.15); color: var(--red); }
+.badge.pdf { background: rgba(234,179,8,.15); color: #eab308; }
+
+/* Index panel */
+.index-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.index-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+.dir-input {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.dir-input input {
+  flex: 1;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+.dir-input input:focus { border-color: var(--accent); }
+.btn {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-danger { background: var(--red); color: #fff; }
+.btn-danger:hover { opacity: .9; }
+.btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover { border-color: var(--text-dim); }
+
+.progress-bar {
+  width: 100%;
+  height: 6px;
+  background: var(--surface2);
+  border-radius: 3px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+.progress-bar .fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width .3s;
+}
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.stat-card {
+  background: var(--surface2);
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+.stat-card .num { font-size: 22px; font-weight: 700; color: var(--accent); }
+.stat-card .label { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top: 2px solid var(--accent);
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+@keyframes spin { 100% { transform: rotate(360deg); } }
+.empty-state {
+  text-align: center;
+  padding: 48px 20px;
+  color: var(--text-dim);
+}
+.empty-state h3 { font-size: 16px; margin-bottom: 6px; color: var(--text); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1><span>Local</span>ens</h1>
+    <div id="health-badge" class="health-badge">connecting...</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-panel="search-panel">Search</button>
+    <button class="tab" data-panel="index-panel">Index</button>
+  </div>
+
+  <div id="search-panel" class="panel active">
+    <div class="search-box">
+      <span class="search-icon">&#x1F50D;</span>
+      <input type="text" id="search-input" placeholder="Search across all your files..." autofocus>
+    </div>
+    <div class="drop-zone" id="drop-zone">
+      <span>Drop or click to search by image, audio, or video file</span>
+      <input type="file" id="file-input" accept="image/*,audio/*,video/*,.pdf">
+    </div>
+    <div class="filters">
+      <label>Show:</label>
+      <span class="chip active" data-mod="text">Text</span>
+      <span class="chip active" data-mod="image">Image</span>
+      <span class="chip active" data-mod="audio">Audio</span>
+      <span class="chip active" data-mod="video">Video</span>
+      <span class="chip active" data-mod="pdf">PDF</span>
+    </div>
+    <div id="results-info" class="results-info"></div>
+    <div id="results" class="results">
+      <div class="empty-state">
+        <h3>Search your local files</h3>
+        <p>Type a query or drop a file to find matches across all modalities.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="index-panel" class="panel">
+    <div class="index-section">
+      <h3>Index Directories</h3>
+      <div class="dir-input">
+        <input type="text" id="dir-input" placeholder="Absolute path to directory, e.g. /home/user/docs">
+        <button class="btn btn-primary" id="index-btn">Index</button>
+        <button class="btn btn-secondary" id="sweep-btn">Sweep</button>
+      </div>
+      <div id="index-progress" style="display:none;">
+        <div class="progress-bar"><div class="fill" id="progress-fill"></div></div>
+        <div id="progress-text" style="font-size:12px;color:var(--text-dim);"></div>
+      </div>
+    </div>
+
+    <div class="index-section">
+      <h3>Index Statistics</h3>
+      <div id="stats-grid" class="stats-grid"></div>
+    </div>
+
+    <div class="index-section">
+      <h3>Recent Failures</h3>
+      <div id="failures" style="font-size:12px;color:var(--text-dim);">No failures.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let searchTimeout;
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(tab.dataset.panel).classList.add('active');
+    if (tab.dataset.panel === 'index-panel') loadStats();
+  });
+});
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    chip.classList.toggle('active');
+    triggerSearch();
+  });
+});
+
+const searchInput = document.getElementById('search-input');
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(triggerSearch, 300);
+});
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') triggerSearch(); });
+
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) uploadSearch(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) uploadSearch(fileInput.files[0]); });
+
+function getActiveModalities() {
+  return [...document.querySelectorAll('.chip.active')].map(c => c.dataset.mod);
+}
+
+async function triggerSearch() {
+  const q = searchInput.value.trim();
+  if (!q) return;
+  const mods = getActiveModalities();
+  try {
+    const res = await fetch(`${API}/search`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query: q, modalities: mods, top_k: 30}),
+    });
+    const data = await res.json();
+    renderResults(data);
+  } catch (e) {
+    document.getElementById('results').innerHTML = `<div class="empty-state"><p>Error: ${e.message}</p></div>`;
+  }
+}
+
+async function uploadSearch(file) {
+  const mods = getActiveModalities();
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const res = await fetch(`${API}/search/upload?modalities=${mods.join(',')}&top_k=30`, {
+      method: 'POST',
+      body: form,
+    });
+    const data = await res.json();
+    renderResults(data);
+  } catch (e) {
+    document.getElementById('results').innerHTML = `<div class="empty-state"><p>Error: ${e.message}</p></div>`;
+  }
+}
+
+const MOD_ICONS = {text: '&#x1F4C4;', image: '&#x1F5BC;', audio: '&#x1F3B5;', video: '&#x1F3AC;', pdf: '&#x1F4D1;'};
+
+function renderResults(data) {
+  const info = document.getElementById('results-info');
+  const container = document.getElementById('results');
+  const hits = data.hits || [];
+  info.textContent = `${hits.length} results (${data.took_ms?.toFixed(0) || 0}ms)`;
+
+  if (!hits.length) {
+    container.innerHTML = '<div class="empty-state"><p>No results found.</p></div>';
+    return;
+  }
+
+  container.innerHTML = hits.map(h => {
+    const mod = h.modality || 'text';
+    const path = h.path || h.parent_path || '';
+    const fname = path.split('/').pop();
+    const preview = (h.preview || '').substring(0, 200);
+    const score = (h.score ?? h.best_score ?? 0).toFixed(3);
+    const isMedia = ['image', 'pdf'].includes(mod);
+    const thumbHtml = isMedia
+      ? `<div class="result-thumb"><img src="${API}/thumb?path=${encodeURIComponent(path)}&page=${h.page_number || 0}" onerror="this.parentElement.innerHTML='${MOD_ICONS[mod]}'"></div>`
+      : `<div class="result-thumb">${MOD_ICONS[mod] || '&#x1F4C1;'}</div>`;
+
+    let extra = '';
+    if (h.page_number != null) extra += ` &middot; Page ${h.page_number + 1}`;
+    if (h.chunk_index != null) extra += ` &middot; Chunk ${h.chunk_index}`;
+    if (h.start_seconds != null) extra += ` &middot; ${h.start_seconds.toFixed(1)}s`;
+
+    return `<div class="result-card" onclick="window.open('${API}/file?path=${encodeURIComponent(path)}','_blank')">
+      ${thumbHtml}
+      <div class="result-body">
+        <h3>${fname}</h3>
+        <p>${preview}</p>
+      </div>
+      <div class="result-meta">
+        <div class="score">${score}</div>
+        <span class="badge ${mod}">${mod}</span>${extra}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('index-btn').addEventListener('click', async () => {
+  const dir = document.getElementById('dir-input').value.trim();
+  const body = dir ? {paths: [dir]} : {};
+  try {
+    const res = await fetch(`${API}/index`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const data = await res.json();
+    pollJob(data.job_id);
+  } catch (e) { alert('Error: ' + e.message); }
+});
+
+document.getElementById('sweep-btn').addEventListener('click', async () => {
+  const res = await fetch(`${API}/index/sweep`, {method: 'POST'});
+  const data = await res.json();
+  alert(`Swept ${data.deleted} stale records.`);
+  loadStats();
+});
+
+async function pollJob(jobId) {
+  const prog = document.getElementById('index-progress');
+  const fill = document.getElementById('progress-fill');
+  const text = document.getElementById('progress-text');
+  prog.style.display = 'block';
+
+  const poll = setInterval(async () => {
+    try {
+      const res = await fetch(`${API}/index/${jobId}`);
+      const data = await res.json();
+      const pct = data.total > 0 ? (data.processed / data.total * 100) : 0;
+      fill.style.width = pct + '%';
+      text.textContent = `${data.state}: ${data.processed}/${data.total} processed, ${data.failed} failed`;
+      if (data.state === 'done' || data.state === 'error') {
+        clearInterval(poll);
+        loadStats();
+      }
+    } catch (e) { clearInterval(poll); }
+  }, 1000);
+}
+
+async function loadStats() {
+  try {
+    const res = await fetch(`${API}/stats`);
+    const data = await res.json();
+    const grid = document.getElementById('stats-grid');
+    const items = [
+      {num: data.total_docs, label: 'Total Documents'},
+      ...Object.entries(data.by_modality || {}).map(([k,v]) => ({num: v, label: k})),
+      {num: (data.index_size_bytes / 1048576).toFixed(1) + ' MB', label: 'Index Size'},
+      {num: data.failure_count || 0, label: 'Failures'},
+    ];
+    grid.innerHTML = items.map(i => `<div class="stat-card"><div class="num">${i.num}</div><div class="label">${i.label}</div></div>`).join('');
+  } catch (e) {}
+
+  try {
+    const res = await fetch(`${API}/failures`);
+    const data = await res.json();
+    const el = document.getElementById('failures');
+    if (data.length) {
+      el.innerHTML = data.slice(0, 20).map(f => `<div style="margin-bottom:4px"><strong>${f.path}</strong>: ${f.error}</div>`).join('');
+    } else {
+      el.textContent = 'No failures.';
+    }
+  } catch (e) {}
+}
+
+async function checkHealth() {
+  try {
+    const res = await fetch(`${API}/health`);
+    const data = await res.json();
+    const badge = document.getElementById('health-badge');
+    badge.textContent = `${data.doc_count} docs · ${data.status}`;
+    badge.className = 'health-badge ok';
+  } catch {
+    const badge = document.getElementById('health-badge');
+    badge.textContent = 'offline';
+    badge.className = 'health-badge';
+  }
+}
+
+checkHealth();
+setInterval(checkHealth, 10000);
+</script>
+</body>
+</html>
+
+
+Localens benchmark copy
+copy_index: 140
+source_path: /home/kaustubh/localens/localens/ui/index.html

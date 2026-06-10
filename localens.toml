@@ -1,0 +1,8 @@
+[index]
+directories = ["/home/kaustubh/localens/fixtures"]
+
+[app]
+offline = false
+
+[server]
+port = 8077

@@ -1,0 +1,56 @@
+[index]
+directories = [
+    "/home/kaustubh/localens/fixtures",
+    "/home/kaustubh/localens/localens",
+    "/home/kaustubh/localens/tests",
+    "/home/kaustubh/localens/scripts",
+    "/home/kaustubh/localens/README.md",
+]
+include_globs = []
+exclude_globs = [
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/.*/**",
+    "**/__pycache__/**",
+    "**/.venv/**",
+]
+max_file_mb = 50
+modalities = ["text", "image", "audio", "video", "pdf"]
+text_chunk_tokens = 512
+text_chunk_overlap = 64
+
+[model]
+id = "jinaai/jina-embeddings-v5-omni-small"
+device = "cuda"
+modality_load = "omni"
+truncate_dim = 1024
+batch_size_text = 32
+serving = "local"
+
+[store]
+backend = "lancedb"
+path = "~/.local/share/localens/index-small-subfolders"
+
+[server]
+host = "127.0.0.1"
+port = 8079
+token = ""
+
+[watch]
+enabled = false
+debounce_ms = 1500
+
+[pdf]
+extract_text = true
+
+[audio]
+window_seconds = 0
+
+[video]
+segment_seconds = 0
+
+[mcp]
+allow_index = false
+
+[app]
+offline = true

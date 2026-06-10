@@ -1,0 +1,62 @@
+[project]
+name = "localens"
+version = "0.1.0"
+description = "Airgapped multimodal local file search engine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.136.3",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "lancedb>=0.15.0",
+    "pyarrow>=24.0.0",
+    "numpy>=1.26.0",
+    "torch==2.11.0+cu129",
+    "torchvision==0.26.0+cu129",
+    "transformers>=5.10.2",
+    "sentence-transformers>=3.3.0",
+    "pillow>=12.2.0",
+    "librosa>=0.10.0",
+    "soundfile>=0.12.0",
+    "av>=13.0.0",
+    "imageio>=2.35.0",
+    "imageio-ffmpeg>=0.5.0",
+    "pypdfium2>=4.30.0",
+    "cairosvg>=2.9.0",
+    "xxhash>=3.4.0",
+    "watchdog>=4.0.0",
+    "python-multipart>=0.0.32",
+    "httpx>=0.27.0",
+    "click>=8.1.0",
+    "rich>=13.7.0",
+    "mcp>=1.27.2",
+    "peft>=0.12.0",
+    "accelerate>=0.34.0",
+]
+
+[project.scripts]
+localens = "localens.cli:cli"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["localens"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu129" }
+torchvision = { index = "pytorch-cu129" }
+
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+]

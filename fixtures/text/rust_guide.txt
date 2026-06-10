@@ -1,0 +1,9 @@
+Rust Programming Language
+
+Rust is a systems programming language focused on safety, concurrency, and performance. It was originally designed by Graydon Hoare at Mozilla Research and first appeared in 2010. Rust achieves memory safety without garbage collection through its unique ownership system.
+
+The ownership system is Rust's most distinctive feature. Each value has a single owner, and when the owner goes out of scope, the value is dropped. Borrowing rules ensure references are always valid, preventing data races at compile time.
+
+Rust's type system and ownership model enable writing concurrent code that is safe by default. The language provides zero-cost abstractions, move semantics, guaranteed memory safety, threads without data races, trait-based generics, pattern matching, and type inference.
+
+Cargo is Rust's build system and package manager. It handles downloading dependencies, compiling packages, and publishing libraries to crates.io. Popular Rust libraries include Tokio for async runtime, Serde for serialization, and Actix/Axum for web frameworks.

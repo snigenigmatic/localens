@@ -1,0 +1,20 @@
+Introduction to Machine Learning
+
+Machine learning is a subset of artificial intelligence that enables systems to learn and improve from experience without being explicitly programmed. It focuses on developing algorithms that can access data, learn from it, and make predictions or decisions.
+
+There are three main types of machine learning:
+
+1. Supervised Learning: The algorithm learns from labeled training data. Given input-output pairs, it learns to map inputs to outputs. Common applications include image classification, spam detection, and price prediction. Key algorithms include linear regression, decision trees, random forests, and neural networks.
+
+2. Unsupervised Learning: The algorithm finds patterns in unlabeled data. It discovers hidden structures without predefined categories. Applications include customer segmentation, anomaly detection, and dimensionality reduction. Key algorithms include k-means clustering, hierarchical clustering, and principal component analysis.
+
+3. Reinforcement Learning: An agent learns to make decisions by interacting with an environment. It receives rewards or penalties for actions and learns to maximize cumulative reward. Applications include game playing, robotics, and autonomous vehicles.
+
+Deep learning, a subset of machine learning, uses multi-layered neural networks to model complex patterns. Convolutional Neural Networks (CNNs) excel at image processing, while Recurrent Neural Networks (RNNs) and Transformers are powerful for sequential data like text and speech.
+
+Embedding models like jina-embeddings convert diverse data types into dense vector representations in a shared semantic space, enabling cross-modal search and retrieval.
+
+
+Localens benchmark copy
+copy_index: 49
+source_path: /home/kaustubh/localens/fixtures/text/machine_learning.txt
