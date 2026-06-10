@@ -18,13 +18,13 @@ Do not start with `/`. Move through bounded stages:
 Start the API:
 
 ```bash
-uv run localens serve --config localens.toml
+./bin/localens serve --config localens.toml
 ```
 
 In a second terminal, scan before indexing:
 
 ```bash
-uv run localens scan /home/you/documents --min-files 100 --max-files 100
+./bin/localens scan /home/you/documents --min-files 100 --max-files 100
 ```
 
 When `--max-files` is set, scan stops after `max_files + 1` eligible files and
@@ -35,14 +35,14 @@ the whole machine.
 If the scan looks right, index with the same bounds:
 
 ```bash
-uv run localens index /home/you/documents --min-files 100 --max-files 100
+./bin/localens index /home/you/documents --min-files 100 --max-files 100
 ```
 
 Then move to 200:
 
 ```bash
-uv run localens scan /home/you/documents --min-files 200 --max-files 200
-uv run localens index /home/you/documents --min-files 200 --max-files 200
+./bin/localens scan /home/you/documents --min-files 200 --max-files 200
+./bin/localens index /home/you/documents --min-files 200 --max-files 200
 ```
 
 For benchmark-grade reports, use `scripts/benchmark.py` instead of ad hoc CLI
@@ -213,7 +213,7 @@ interpret.
 If a run is too heavy:
 
 ```bash
-uv run localens cancel-index <job-id>
+./bin/localens cancel-index <job-id>
 ```
 
 If a benchmark server is stuck, stop it with `Ctrl+C` in the terminal that

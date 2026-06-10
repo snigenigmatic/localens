@@ -68,3 +68,6 @@ jobs:
 
       - name: CLI smoke test
         run: uv run localens --help
+
+      - name: Path launcher smoke test
+        run: ./bin/localens --help

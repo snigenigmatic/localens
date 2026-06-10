@@ -78,6 +78,9 @@ git clone <this-repo> && cd localens
 uv venv .venv
 source .venv/bin/activate
 uv pip install -e "."
+
+# Direct executable path from this checkout
+./bin/localens --help
 ```
 
 ### One-time model download
@@ -120,6 +123,17 @@ localens index /path/to/your/files
 localens search "machine learning frameworks"
 localens status
 ```
+
+For direct PATH access without activating the virtual environment:
+
+```bash
+mkdir -p ~/.local/bin
+ln -sf "$PWD/bin/localens" ~/.local/bin/localens
+localens --help
+```
+
+The `bin/localens` launcher resolves the checkout path even when symlinked,
+uses `.venv/bin/localens` when available, and falls back to `uv run localens`.
 
 ## CLI Reference
 

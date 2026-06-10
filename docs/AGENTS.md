@@ -19,11 +19,11 @@ cp config.default.toml localens.toml
 Download the embedding model once before wiring an agent to it:
 
 ```bash
-LOCALENS_OFFLINE=false .venv/bin/localens serve --config localens.toml
+LOCALENS_OFFLINE=false ./bin/localens serve --config localens.toml
 ```
 
-Stop the server after the model has downloaded. Future `localens mcp` starts are
-offline by default.
+Stop the server after the model has downloaded. Future `./bin/localens mcp`
+starts are offline by default.
 
 Use absolute paths in MCP client configs. Many clients spawn servers from their
 own working directory, so relative paths can make startup failures look random.
@@ -31,7 +31,7 @@ own working directory, so relative paths can make startup failures look random.
 For a source checkout, the most predictable command is:
 
 ```bash
-/home/you/localens/.venv/bin/localens mcp --config /home/you/localens/localens.toml
+/home/you/localens/bin/localens mcp --config /home/you/localens/localens.toml
 ```
 
 Replace `/home/you/localens` with the real checkout path.
@@ -68,7 +68,7 @@ Use this shape for clients that accept `mcpServers` JSON:
 {
   "mcpServers": {
     "localens": {
-      "command": "/home/you/localens/.venv/bin/localens",
+      "command": "/home/you/localens/bin/localens",
       "args": [
         "mcp",
         "--config",
@@ -94,7 +94,7 @@ Add Localens under the `mcpServers` object in Claude Desktop's MCP config:
 {
   "mcpServers": {
     "localens": {
-      "command": "/home/you/localens/.venv/bin/localens",
+      "command": "/home/you/localens/bin/localens",
       "args": [
         "mcp",
         "--config",
@@ -118,7 +118,7 @@ as the spawned command:
       "command": "wsl.exe",
       "args": [
         "--",
-        "/home/you/localens/.venv/bin/localens",
+        "/home/you/localens/bin/localens",
         "mcp",
         "--config",
         "/home/you/localens/localens.toml"
@@ -139,7 +139,7 @@ For a project-scoped setup, create `.mcp.json` at the project root:
 {
   "mcpServers": {
     "localens": {
-      "command": "/home/you/localens/.venv/bin/localens",
+      "command": "/home/you/localens/bin/localens",
       "args": [
         "mcp",
         "--config",
@@ -162,7 +162,7 @@ Hermes uses `mcp_servers` in `~/.hermes/config.yaml`:
 ```yaml
 mcp_servers:
   localens:
-    command: "/home/you/localens/.venv/bin/localens"
+    command: "/home/you/localens/bin/localens"
     args:
       - "mcp"
       - "--config"
@@ -185,7 +185,7 @@ Register Localens as an OpenClaw-managed MCP server:
 
 ```bash
 openclaw mcp add localens \
-  --command /home/you/localens/.venv/bin/localens \
+  --command /home/you/localens/bin/localens \
   --arg mcp \
   --arg --config \
   --arg /home/you/localens/localens.toml \
@@ -205,7 +205,7 @@ If you manage OpenClaw config directly, the equivalent server definition is:
   "mcp": {
     "servers": {
       "localens": {
-        "command": "/home/you/localens/.venv/bin/localens",
+        "command": "/home/you/localens/bin/localens",
         "args": [
           "mcp",
           "--config",
@@ -272,7 +272,7 @@ scan and benchmark reports show that the machine can handle the load.
 Run the server command directly before handing it to an agent:
 
 ```bash
-/home/you/localens/.venv/bin/localens mcp --config /home/you/localens/localens.toml
+/home/you/localens/bin/localens mcp --config /home/you/localens/localens.toml
 ```
 
 Validate with the MCP Inspector CLI when Node.js/npm are available in the same
@@ -298,7 +298,7 @@ checks. To validate the real installed Localens command:
 PATH=/tmp/localens-nodeenv/bin:$PATH \
 uv run python scripts/validate_mcp_inspector.py \
   --npx npx \
-  --server-command /home/you/localens/.venv/bin/localens \
+  --server-command /home/you/localens/bin/localens \
   --server-env LOCALENS_BENCHMARK_DIR=/home/you/localens/benchmarks \
   --expect-search-text /home/you \
   --output benchmarks/mcp-inspector-localens.json \

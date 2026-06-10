@@ -70,6 +70,8 @@ evidence, reliable MCP/agent tool surfaces, documentation, and CI coverage.
 - [x] Add troubleshooting for CUDA fallback, old NVIDIA drivers, WSL paths, and
   memory pressure.
 - [x] Add badges for CI and project status after workflows settle.
+- [x] Add a repo-owned `bin/localens` launcher for direct path and symlinked
+  PATH usage, with CI smoke coverage.
 
 ## External Validation Before Goal Closure
 

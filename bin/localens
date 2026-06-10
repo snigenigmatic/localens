@@ -1,0 +1,42 @@
+#!/usr/bin/env sh
+set -eu
+
+# Resolve this launcher through symlinks so it can live on PATH.
+script=$0
+while [ -L "$script" ]; do
+    script_dir=$(CDPATH= cd -- "$(dirname -- "$script")" && pwd)
+    target=$(readlink "$script")
+    case "$target" in
+        /*) script=$target ;;
+        *) script=$script_dir/$target ;;
+    esac
+done
+
+bin_dir=$(CDPATH= cd -- "$(dirname -- "$script")" && pwd)
+repo_root=$(CDPATH= cd -- "$bin_dir/.." && pwd)
+venv_cmd=$repo_root/.venv/bin/localens
+
+if [ -x "$venv_cmd" ]; then
+    exec "$venv_cmd" "$@"
+fi
+
+if command -v uv >/dev/null 2>&1; then
+    cd "$repo_root"
+    exec uv run localens "$@"
+fi
+
+cat >&2 <<EOF
+localens launcher could not find:
+  $venv_cmd
+
+uv is also not available on PATH.
+
+Install once:
+  cd "$repo_root"
+  uv sync
+
+Then run:
+  "$script" --help
+EOF
+
+exit 127
