@@ -27,3 +27,6 @@ benchmarks/**/*.json
 benchmarks/**/*.md
 !benchmarks/README.md
 !benchmarks/**/*.toml
+
+
+SPECIFICATION.md
