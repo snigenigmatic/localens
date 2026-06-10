@@ -23,6 +23,7 @@ htmlcov/
 *.swo
 
 # Benchmark run artifacts. Keep benchmark config TOML files tracked.
+benchmarks/corpora/
 benchmarks/**/*.json
 benchmarks/**/*.md
 !benchmarks/README.md
@@ -30,3 +31,4 @@ benchmarks/**/*.md
 
 
 SPECIFICATION.md
+graphify-out/

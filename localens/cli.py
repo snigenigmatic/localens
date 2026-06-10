@@ -130,6 +130,8 @@ def scan(ctx, paths, min_files, max_files):
         console.print("\n[bold]Localens Scan[/bold]")
         console.print(f"  Eligible: {result['eligible_files']}")
         console.print(f"  Selected: {result['selected_files']}")
+        if result.get("truncated"):
+            console.print("  [yellow]Truncated: scan stopped after reaching the max-files cap[/yellow]")
         console.print(f"  Size:     {result['selected_size_bytes'] / (1024 * 1024):.2f} MB selected")
         console.print("  By modality:")
         for mod, count in result.get("selected_by_modality", {}).items():

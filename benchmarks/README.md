@@ -68,6 +68,14 @@ uv run python scripts/make_benchmark_corpus.py \
 uv run python scripts/make_benchmark_corpus.py \
   --output benchmarks/corpora/localens-200 \
   --files 200
+
+uv run python scripts/make_benchmark_corpus.py \
+  --output benchmarks/corpora/localens-500 \
+  --files 500
+
+uv run python scripts/make_benchmark_corpus.py \
+  --output benchmarks/corpora/localens-1000 \
+  --files 1000
 ```
 
 Scan and enforce exact counts:
@@ -88,7 +96,30 @@ uv run python scripts/benchmark.py \
   --max-index-files 200 \
   --scan-only \
   --label corpus-200-scan
+
+uv run python scripts/benchmark.py \
+  --config benchmarks/corpus-500-threaded.localens.toml \
+  --index-path /home/kaustubh/localens/benchmarks/corpora/localens-500 \
+  --min-index-files 500 \
+  --max-index-files 500 \
+  --scan-only \
+  --label corpus-500-threaded-scan
+
+uv run python scripts/benchmark.py \
+  --config benchmarks/corpus-1000-threaded.localens.toml \
+  --index-path /home/kaustubh/localens/benchmarks/corpora/localens-1000 \
+  --min-index-files 1000 \
+  --max-index-files 1000 \
+  --scan-only \
+  --label corpus-1000-threaded-scan
 ```
+
+Current staged scan evidence:
+
+| Corpus | Eligible | Selected | Selected size | Modalities |
+|---|---:|---:|---:|---|
+| 500 threaded scan | 500 | 500 | 4.14 MiB | audio 24, image 48, pdf 12, text 405, video 11 |
+| 1000 threaded scan | 1000 | 1000 | 8.26 MiB | audio 46, image 92, pdf 23, text 817, video 22 |
 
 Run load tests:
 
@@ -120,6 +151,99 @@ uv run python scripts/benchmark.py \
 `--max-index-files` caps the selected files. Use the same value for both when
 you need an exact run size.
 
+## Serial Vs Bounded-Threaded Runs
+
+Use these paired configs to compare the original serial path against bounded
+parallel preprocessing. They use separate ports and stores so reports do not
+overwrite each other:
+
+```bash
+# 100 files, serial
+uv run python scripts/benchmark.py \
+  --start-server \
+  --config benchmarks/corpus-100-serial.localens.toml \
+  --base-url http://127.0.0.1:8094 \
+  --index-path /home/kaustubh/localens/benchmarks/corpora/localens-100 \
+  --index-full \
+  --min-index-files 100 \
+  --max-index-files 100 \
+  --index-timeout 900 \
+  --requests 60 \
+  --concurrency 1,2,4 \
+  --label corpus-100-serial
+
+# 100 files, bounded threaded preprocessing
+uv run python scripts/benchmark.py \
+  --start-server \
+  --config benchmarks/corpus-100-threaded.localens.toml \
+  --base-url http://127.0.0.1:8095 \
+  --index-path /home/kaustubh/localens/benchmarks/corpora/localens-100 \
+  --index-full \
+  --min-index-files 100 \
+  --max-index-files 100 \
+  --index-timeout 900 \
+  --requests 60 \
+  --concurrency 1,2,4 \
+  --label corpus-100-threaded
+```
+
+Repeat with `corpus-200-serial.localens.toml` on port `8096` and
+`corpus-200-threaded.localens.toml` on port `8097` for the 200-file comparison.
+The threaded configs use `preprocess_workers=4` and `embed_batch_size=8` so
+preprocessing overlaps with indexing while model calls stay small enough for
+useful progress and cancellation.
+
+The benchmark script passes the same guardrails to the API that it uses for its
+pre-scan: `min_files`, `max_files`, and `confirm_large`. This keeps benchmark
+reports aligned with production indexing safety behavior.
+Use `--index-timeout SECONDS` on manual index/load runs to avoid leaving a model
+server busy indefinitely if a run regresses.
+
+Compare two reports:
+
+```bash
+uv run python scripts/compare_benchmarks.py \
+  benchmarks/benchmark-20260610T171914Z-corpus-100-serial-index.json \
+  benchmarks/benchmark-20260610T172857Z-corpus-100-threaded-index.json \
+  --baseline-label serial \
+  --candidate-label threaded \
+  --label corpus-100-serial-vs-threaded-index
+```
+
+Current 100-file index-only comparison:
+
+| Mode | Wall time | Throughput | Failed | RSS max |
+|---|---:|---:|---:|---:|
+| Serial | 44.44s | 2.25 files/s | 0 | 4194.52 MiB |
+| Bounded threaded | 42.33s | 2.36 files/s | 0 | 4368.61 MiB |
+
+The bounded threaded config was 4.7% faster by wall time and 5.0% faster by
+throughput, with 174.09 MiB higher max RSS on this run.
+
+Current 500-file threaded evidence:
+
+| Run | Processed | Wall time | Throughput | Failed | RSS max | Search p95 @ c1/c2/c4 |
+|---|---:|---:|---:|---:|---:|---:|
+| 500 full index | 500/500 | 231.28s | 2.16 files/s | 0 | 3891.41 MiB | n/a |
+| 500 load on existing index | 500/500 unchanged | 2.12s incremental | 235.44 files/s | 0 | 3731.80 MiB | 184.1 / 342.7 / 892.2 ms |
+| 1000 full index | 1000/1000 | 464.41s | 2.15 files/s | 0 | 4505.60 MiB | n/a |
+| 1000 load on existing index | 1000/1000 unchanged | 2.42s incremental | 413.13 files/s | 0 | 3516.51 MiB | 229.7 / 410.6 / 898.0 ms |
+
+The first 500-file threaded attempt crashed the server around 56/500 with a
+native `libpdfium.so` segfault under WSL. PDF preprocessing is now guarded by a
+process-local lock, so PDF rendering is serialized even when other modalities
+preprocess in parallel. The rerun completed without failures.
+
+## Manual GitHub Benchmark Workflow
+
+`.github/workflows/benchmark.yml` is a manual-only workflow. It generates an
+exact corpus on the GitHub runner, writes a runner-local config, and uploads the
+generated JSON/Markdown reports as artifacts.
+
+The default `scan-only` mode is cheap and does not start the model server. The
+`index-only` and `load` modes are intentionally manual because they can download
+and run the embedding model on CPU.
+
 The application API and CLI now expose the same safety model:
 
 ```bash
@@ -127,6 +251,37 @@ localens scan /home/kaustubh/some-folder --min-files 100 --max-files 200
 localens index /home/kaustubh/some-folder --min-files 100 --max-files 200
 localens cancel-index <job-id>
 ```
+
+## MCP Inspector Validation
+
+Use `scripts/validate_mcp_inspector.py` to validate the MCP server through the
+official MCP Inspector CLI. The default command validates a lightweight Localens
+MCP fixture:
+
+```bash
+uv run python scripts/validate_mcp_inspector.py \
+  --output benchmarks/mcp-inspector-fixture.json
+```
+
+To validate the real installed Localens MCP command, make sure Node/npm are
+available in the same Linux/WSL environment, then run:
+
+```bash
+PATH=/tmp/localens-nodeenv/bin:$PATH \
+uv run python scripts/validate_mcp_inspector.py \
+  --npx npx \
+  --server-command /home/kaustubh/localens/.venv/bin/localens \
+  --server-env LOCALENS_BENCHMARK_DIR=/home/kaustubh/localens/benchmarks \
+  --timeout 300 \
+  --expect-search-text /home/kaustubh/localens/fixtures \
+  --output benchmarks/mcp-inspector-localens-real.json \
+  --server-args mcp --config /home/kaustubh/localens/localens.toml
+```
+
+Current local evidence: `benchmarks/mcp-inspector-localens-real.json` passed at
+`2026-06-10T17:55:19Z`, listing tools and calling `search_files` plus
+`get_index_stats` through MCP Inspector. Generated validation JSON is ignored by
+git like other benchmark artifacts.
 
 ## Full Filesystem Scale Run
 
@@ -170,6 +325,16 @@ uv run python scripts/benchmark.py \
   --concurrency 1,2,4 \
   --label candidate-250
 ```
+
+Current staged full-filesystem evidence:
+
+| Run | Input | Eligible seen | Selected | Truncated | Selected size | Modalities |
+|---|---|---:|---:|---|---:|---|
+| full-filesystem-1000-scan | `/` | 1001 | 1000 | true | 24.12 MiB | image 89, pdf 2, text 909 |
+
+This scan used `--max-index-files 1000`, so traversal stopped after proving
+there were more than 1000 eligible files. It did not start the model server or
+index the filesystem.
 
 ## Agent Integration Roadmap
 

@@ -17,6 +17,11 @@ def test_default_config_loads():
     assert cfg.model.truncate_dim == 1024
     assert cfg.server.host == "127.0.0.1"
     assert cfg.server.port == 8077
+    assert cfg.index.preprocess_workers == 1
+    assert cfg.index.queue_size == 32
+    assert cfg.index.embed_batch_size == 32
+    assert cfg.index.upsert_batch_size == 128
+    assert cfg.mcp.benchmark_dir == "benchmarks"
 
 
 def test_modality_detection():
@@ -37,6 +42,12 @@ def test_valid_truncate_dims():
     for dim in VALID_TRUNCATE_DIMS:
         cfg = Config(model={"truncate_dim": dim})
         assert cfg.model.truncate_dim == dim
+
+
+def test_index_concurrency_settings_must_be_positive():
+    for key in ("preprocess_workers", "queue_size", "embed_batch_size", "upsert_batch_size"):
+        with pytest.raises(Exception, match="must be >= 1"):
+            Config(index={key: 0})
 
 
 def test_nonloopback_without_token_fails():
@@ -69,3 +80,14 @@ def test_env_override():
         assert cfg.model.device == "cpu"
     finally:
         os.environ.pop("LOCALENS_DEVICE", None)
+
+
+def test_env_override_benchmark_dir():
+    os.environ["LOCALENS_BENCHMARK_DIR"] = "/tmp/localens-benchmarks"
+    os.environ.pop("HF_HUB_OFFLINE", None)
+    os.environ.pop("TRANSFORMERS_OFFLINE", None)
+    try:
+        cfg = load_config()
+        assert cfg.mcp.benchmark_dir == "/tmp/localens-benchmarks"
+    finally:
+        os.environ.pop("LOCALENS_BENCHMARK_DIR", None)

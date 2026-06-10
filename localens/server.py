@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from localens.config import Config, load_config
 from localens.embedding import EmbeddingService
-from localens.indexer import IndexingEngine
+from localens.indexer import IndexingEngine, IndexJobAlreadyRunning
 from localens.models import (
     HealthResponse,
     IndexJob,
@@ -131,6 +131,8 @@ async def start_index(body: IndexRequest | None = None):
             max_files=body.max_files,
             confirm_large=body.confirm_large,
         )
+    except IndexJobAlreadyRunning as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 

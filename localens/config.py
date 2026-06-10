@@ -56,6 +56,10 @@ class IndexConfig(BaseModel):
     modalities: list[str] = ["text", "image", "audio", "video", "pdf"]
     text_chunk_tokens: int = 512
     text_chunk_overlap: int = 64
+    preprocess_workers: int = 1
+    queue_size: int = 32
+    embed_batch_size: int = 32
+    upsert_batch_size: int = 128
 
     @field_validator("modalities", mode="before")
     @classmethod
@@ -64,6 +68,13 @@ class IndexConfig(BaseModel):
         for m in v:
             if m not in valid:
                 raise ValueError(f"Unknown modality: {m!r}. Valid: {sorted(valid)}")
+        return v
+
+    @field_validator("preprocess_workers", "queue_size", "embed_batch_size", "upsert_batch_size")
+    @classmethod
+    def validate_positive_ints(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("index concurrency and batch settings must be >= 1")
         return v
 
 
@@ -117,6 +128,7 @@ class VideoConfig(BaseModel):
 
 class McpConfig(BaseModel):
     allow_index: bool = False
+    benchmark_dir: str = "benchmarks"
 
 
 class AppConfig(BaseModel):
@@ -191,6 +203,7 @@ def load_config(path: str | Path | None = None) -> Config:
         "LOCALENS_HOST": ("server", "host"),
         "LOCALENS_PORT": ("server", "port"),
         "LOCALENS_TOKEN": ("server", "token"),
+        "LOCALENS_BENCHMARK_DIR": ("mcp", "benchmark_dir"),
         "LOCALENS_OFFLINE": ("app", "offline"),
     }
     for env_key, (section, key) in env_map.items():

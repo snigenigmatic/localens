@@ -91,6 +91,7 @@ class IndexScanResponse(BaseModel):
     selected_by_modality: dict[str, int]
     min_files: int = 0
     max_files: int = 0
+    truncated: bool = False
     path_preview: list[str] = Field(default_factory=list)
 
 

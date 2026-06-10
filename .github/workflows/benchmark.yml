@@ -1,0 +1,217 @@
+name: Manual Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      corpus_size:
+        description: Exact corpus size to generate
+        required: true
+        default: "100"
+        type: choice
+        options:
+          - "100"
+          - "200"
+          - "500"
+          - "1000"
+      index_mode:
+        description: Indexing mode
+        required: true
+        default: threaded
+        type: choice
+        options:
+          - serial
+          - threaded
+      benchmark_scope:
+        description: Benchmark scope
+        required: true
+        default: scan-only
+        type: choice
+        options:
+          - scan-only
+          - index-only
+          - load
+      requests:
+        description: Requests per load concurrency level
+        required: true
+        default: "20"
+      concurrency:
+        description: Comma-separated load concurrency levels
+        required: true
+        default: "1,2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.corpus_size }}-${{ inputs.index_mode }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: ${{ inputs.benchmark_scope }} ${{ inputs.corpus_size }} files (${{ inputs.index_mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      TOKENIZERS_PARALLELISM: "false"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v8.0.0
+        with:
+          version: "0.8.16"
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Create benchmark config
+        run: |
+          set -euo pipefail
+          CORPUS_DIR="$PWD/benchmarks/corpora/localens-${{ inputs.corpus_size }}"
+          CONFIG_PATH="$PWD/benchmarks/ci-${{ inputs.corpus_size }}-${{ inputs.index_mode }}.localens.toml"
+          STORE_PATH="$RUNNER_TEMP/localens-index-${{ inputs.corpus_size }}-${{ inputs.index_mode }}"
+          PORT=8098
+          WORKERS=1
+          QUEUE_SIZE=32
+          if [ "${{ inputs.index_mode }}" = "threaded" ]; then
+            WORKERS=4
+            QUEUE_SIZE=16
+            PORT=8099
+          fi
+          EMBED_BATCH_SIZE=32
+          if [ "${{ inputs.index_mode }}" = "threaded" ]; then
+            EMBED_BATCH_SIZE=8
+          fi
+
+          cat > "$CONFIG_PATH" <<EOF
+          [index]
+          directories = ["$CORPUS_DIR"]
+          include_globs = []
+          exclude_globs = ["**/node_modules/**", "**/.git/**", "**/.*/**", "**/__pycache__/**", "**/.venv/**"]
+          max_file_mb = 50
+          modalities = ["text", "image", "audio", "video", "pdf"]
+          text_chunk_tokens = 512
+          text_chunk_overlap = 64
+          preprocess_workers = $WORKERS
+          queue_size = $QUEUE_SIZE
+          embed_batch_size = $EMBED_BATCH_SIZE
+          upsert_batch_size = 128
+
+          [model]
+          id = "jinaai/jina-embeddings-v5-omni-small"
+          device = "cpu"
+          modality_load = "omni"
+          truncate_dim = 1024
+          batch_size_text = 32
+          serving = "local"
+
+          [store]
+          backend = "lancedb"
+          path = "$STORE_PATH"
+
+          [server]
+          host = "127.0.0.1"
+          port = $PORT
+          token = ""
+
+          [watch]
+          enabled = false
+          debounce_ms = 1500
+
+          [pdf]
+          extract_text = true
+
+          [audio]
+          window_seconds = 0
+
+          [video]
+          segment_seconds = 0
+
+          [mcp]
+          allow_index = false
+          benchmark_dir = "benchmarks"
+
+          [app]
+          offline = false
+          EOF
+
+          echo "CONFIG_PATH=$CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "CORPUS_DIR=$CORPUS_DIR" >> "$GITHUB_ENV"
+          echo "BASE_URL=http://127.0.0.1:$PORT" >> "$GITHUB_ENV"
+
+      - name: Generate exact corpus
+        run: |
+          uv run python scripts/make_benchmark_corpus.py \
+            --config "$CONFIG_PATH" \
+            --source-path "$PWD/fixtures" \
+            --source-path "$PWD/localens" \
+            --source-path "$PWD/tests" \
+            --source-path "$PWD/scripts" \
+            --source-path "$PWD/README.md" \
+            --source-path "$PWD/SPECIFICATION.md" \
+            --output "$CORPUS_DIR" \
+            --files "${{ inputs.corpus_size }}"
+
+      - name: Run scan-only benchmark
+        if: ${{ inputs.benchmark_scope == 'scan-only' }}
+        run: |
+          uv run python scripts/benchmark.py \
+            --config "$CONFIG_PATH" \
+            --index-path "$CORPUS_DIR" \
+            --min-index-files "${{ inputs.corpus_size }}" \
+            --max-index-files "${{ inputs.corpus_size }}" \
+            --scan-only \
+            --label "ci-${{ inputs.corpus_size }}-${{ inputs.index_mode }}-scan"
+
+      - name: Run index-only benchmark
+        if: ${{ inputs.benchmark_scope == 'index-only' }}
+        run: |
+          uv run python scripts/benchmark.py \
+            --start-server \
+            --config "$CONFIG_PATH" \
+            --base-url "$BASE_URL" \
+            --index-path "$CORPUS_DIR" \
+            --index-full \
+            --min-index-files "${{ inputs.corpus_size }}" \
+            --max-index-files "${{ inputs.corpus_size }}" \
+            --index-timeout 900 \
+            --skip-load \
+            --label "ci-${{ inputs.corpus_size }}-${{ inputs.index_mode }}-index"
+
+      - name: Run load benchmark
+        if: ${{ inputs.benchmark_scope == 'load' }}
+        run: |
+          uv run python scripts/benchmark.py \
+            --start-server \
+            --config "$CONFIG_PATH" \
+            --base-url "$BASE_URL" \
+            --index-path "$CORPUS_DIR" \
+            --index-full \
+            --min-index-files "${{ inputs.corpus_size }}" \
+            --max-index-files "${{ inputs.corpus_size }}" \
+            --index-timeout 900 \
+            --requests "${{ inputs.requests }}" \
+            --concurrency "${{ inputs.concurrency }}" \
+            --label "ci-${{ inputs.corpus_size }}-${{ inputs.index_mode }}-load"
+
+      - name: Upload benchmark reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: localens-benchmarks-${{ inputs.corpus_size }}-${{ inputs.index_mode }}-${{ inputs.benchmark_scope }}
+          path: |
+            benchmarks/benchmark-*.json
+            benchmarks/benchmark-*.md
+          if-no-files-found: error

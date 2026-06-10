@@ -1,12 +1,17 @@
 """Tests for preprocessor: chunking, modality routing."""
 
+import concurrent.futures
 import os
+import sys
 import tempfile
+import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 
 from localens.config import load_config
-from localens.preprocessor import chunk_text, preprocess_text
+from localens.preprocessor import chunk_text, preprocess_pdf, preprocess_text
 
 
 def test_chunk_single_small():
@@ -55,3 +60,60 @@ def test_preprocess_text_file():
         assert items[0].content_hash == "hash123"
         assert "test content" in items[0].preview
     os.unlink(f.name)
+
+
+def test_preprocess_pdf_is_serialized(monkeypatch, tmp_path):
+    active = 0
+    max_active = 0
+    lock = threading.Lock()
+
+    class FakeBitmap:
+        def to_pil(self):
+            return object()
+
+    class FakeTextPage:
+        def get_text_range(self):
+            return "pdf text"
+
+    class FakePage:
+        def render(self, scale):
+            return FakeBitmap()
+
+        def get_textpage(self):
+            return FakeTextPage()
+
+    class FakePdfDocument:
+        def __init__(self, filepath):
+            nonlocal active, max_active
+            with lock:
+                active += 1
+                max_active = max(max_active, active)
+            time.sleep(0.02)
+            with lock:
+                active -= 1
+
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, index):
+            return FakePage()
+
+        def close(self):
+            return None
+
+    monkeypatch.setitem(sys.modules, "pypdfium2", SimpleNamespace(PdfDocument=FakePdfDocument))
+    os.environ.pop("HF_HUB_OFFLINE", None)
+    os.environ.pop("TRANSFORMERS_OFFLINE", None)
+    cfg = load_config()
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 fake")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(preprocess_pdf, str(pdf_path), cfg, f"hash-{idx}", 123.0)
+            for idx in range(2)
+        ]
+        results = [future.result() for future in futures]
+
+    assert max_active == 1
+    assert all(len(items) == 2 for items in results)

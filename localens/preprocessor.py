@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -11,6 +12,7 @@ from typing import Any, Optional
 from localens.config import Config
 
 logger = logging.getLogger(__name__)
+_PDF_PREPROCESS_LOCK = threading.Lock()
 
 
 @dataclass
@@ -126,7 +128,19 @@ def preprocess_image(filepath: str, config: Config, content_hash: str, mtime: fl
 
 def preprocess_pdf(filepath: str, config: Config, content_hash: str, mtime: float) -> list[PreparedItem]:
     """Render PDF pages as images and optionally extract text."""
+    with _PDF_PREPROCESS_LOCK:
+        return _preprocess_pdf_locked(filepath, config, content_hash, mtime)
+
+
+def _preprocess_pdf_locked(filepath: str, config: Config, content_hash: str, mtime: float) -> list[PreparedItem]:
+    """PDF preprocessing guarded by a process-local lock.
+
+    libpdfium has crashed under concurrent threaded preprocessing in WSL, so
+    Localens serializes PDF rendering while still allowing other modalities to
+    preprocess in parallel.
+    """
     items = []
+    pdf = None
     try:
         import pypdfium2 as pdfium
         pdf = pdfium.PdfDocument(filepath)
@@ -166,9 +180,14 @@ def preprocess_pdf(filepath: str, config: Config, content_hash: str, mtime: floa
                 except Exception:
                     pass
 
-        pdf.close()
     except Exception as e:
         logger.warning("Failed to process PDF %s: %s", filepath, e)
+    finally:
+        if pdf is not None:
+            try:
+                pdf.close()
+            except Exception:
+                pass
     return items
 
 

@@ -62,6 +62,25 @@ def test_scan_posts_bounds(monkeypatch):
     assert "Selected: 1" in result.output
 
 
+def test_scan_displays_truncated_warning(monkeypatch):
+    def fake_post(ctx, path, body=None):
+        return {
+            "eligible_files": 6,
+            "selected_files": 5,
+            "selected_size_bytes": 123,
+            "selected_by_modality": {"text": 5},
+            "path_preview": [],
+            "truncated": True,
+        }
+
+    monkeypatch.setattr("localens.cli._post", fake_post)
+
+    result = CliRunner().invoke(cli, ["scan", "/tmp", "--min-files", "5", "--max-files", "5"])
+
+    assert result.exit_code == 0
+    assert "Truncated" in result.output
+
+
 def test_index_posts_guardrails_and_stops_when_done(monkeypatch):
     posts = []
 

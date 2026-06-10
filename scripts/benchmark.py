@@ -18,6 +18,7 @@ import statistics
 import subprocess
 import sys
 import time
+import traceback
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,6 +79,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--index-full", action="store_true", help="Force reindex of files found under --index-path.")
     parser.add_argument("--min-index-files", type=int, default=0, help="Require at least this many selected files after scanning. 0 disables the check.")
     parser.add_argument("--max-index-files", type=int, default=0, help="Cap indexed files after scanning --index-path. 0 means no cap.")
+    parser.add_argument("--index-confirm-large", action="store_true", help="Allow unbounded large indexing jobs at the API guardrail.")
+    parser.add_argument("--index-timeout", type=float, default=0.0, help="Cancel indexing if it exceeds this many seconds. 0 disables the timeout.")
     parser.add_argument("--scan-only", action="store_true", help="Scan --index-path and write a report without starting indexing/load.")
     parser.add_argument("--skip-load", action="store_true", help="Only run startup/indexing checks.")
     parser.add_argument("--poll-interval", type=float, default=2.0)
@@ -231,6 +234,10 @@ async def run_index(
     token: str,
     paths: list[str],
     full: bool,
+    min_files: int,
+    max_files: int,
+    confirm_large: bool,
+    index_timeout: float,
     poll_interval: float,
 ) -> dict[str, Any] | None:
     if not paths:
@@ -238,7 +245,16 @@ async def run_index(
 
     start = time.perf_counter()
     async with httpx.AsyncClient(timeout=60.0, headers=headers(token)) as client:
-        resp = await client.post(f"{base_url}/index", json={"paths": paths, "full": full})
+        resp = await client.post(
+            f"{base_url}/index",
+            json={
+                "paths": paths,
+                "full": full,
+                "min_files": min_files,
+                "max_files": max_files,
+                "confirm_large": confirm_large,
+            },
+        )
         resp.raise_for_status()
         job_id = resp.json()["job_id"]
 
@@ -253,9 +269,13 @@ async def run_index(
             failed = last_job.get("failed", 0)
             state = last_job.get("state")
             print(f"index {state}: {processed}/{total} processed, {failed} failed", end="\r", flush=True)
-            if state in ("done", "error"):
+            if state in ("done", "error", "cancelled"):
                 print()
                 break
+            if index_timeout > 0 and time.perf_counter() - start > index_timeout:
+                cancel_resp = await client.post(f"{base_url}/index/{job_id}/cancel")
+                cancel_resp.raise_for_status()
+                raise TimeoutError(f"index job {job_id} exceeded {index_timeout:.0f}s and cancellation was requested")
 
     wall_s = time.perf_counter() - start
     processed = int(last_job.get("processed", 0) or 0)
@@ -263,6 +283,9 @@ async def run_index(
         "job": last_job,
         "paths": paths,
         "full": full,
+        "min_index_files": min_files,
+        "max_index_files": max_files,
+        "confirm_large": confirm_large,
         "wall_seconds": wall_s,
         "processed_per_second": processed / wall_s if wall_s > 0 else None,
     }
@@ -291,7 +314,9 @@ def prepare_index_paths(
     cfg = load_config(config_path)
     cfg = copy.deepcopy(cfg)
     cfg.index.directories = paths
-    items = sorted(walk_directories(cfg), key=lambda item: (item.modality, item.path))
+    scan_limit = max_files + 1 if max_files > 0 else None
+    items = sorted(walk_directories(cfg, max_items=scan_limit), key=lambda item: (item.modality, item.path))
+    truncated = max_files > 0 and len(items) > max_files
     selected = items[:max_files] if max_files > 0 else items
     if min_files > 0 and len(selected) < min_files:
         raise ValueError(
@@ -308,6 +333,7 @@ def prepare_index_paths(
         "eligible_by_modality": dict(sorted(counts.items())),
         "min_index_files": min_files,
         "max_index_files": max_files,
+        "truncated": truncated,
         "selected_files": len(selected),
         "selected_size_bytes": sum(item.size for item in selected),
         "selected_by_modality": dict(sorted(selected_counts.items())),
@@ -626,6 +652,18 @@ def markdown_report(result: dict[str, Any]) -> str:
         "",
     ]
 
+    if result.get("error"):
+        error = result["error"]
+        lines.extend(
+            [
+                "## Error",
+                "",
+                f"- Type: `{error.get('type')}`",
+                f"- Message: `{error.get('message')}`",
+                "",
+            ]
+        )
+
     if result.get("index"):
         index = result["index"]
         job = index["job"]
@@ -636,6 +674,9 @@ def markdown_report(result: dict[str, Any]) -> str:
                 f"- Path count: `{len(index['paths'])}`",
                 f"- Path preview: `{fmt_path_preview(index['paths'])}`",
                 f"- Full reindex: `{index['full']}`",
+                f"- Min index files: `{index.get('min_index_files', 0)}`",
+                f"- Max index files: `{index.get('max_index_files', 0)}`",
+                f"- Confirm large: `{index.get('confirm_large', False)}`",
                 f"- State: `{job.get('state')}`",
                 f"- Processed: `{job.get('processed')}/{job.get('total')}`",
                 f"- Failed: `{job.get('failed')}`",
@@ -657,6 +698,7 @@ def markdown_report(result: dict[str, Any]) -> str:
                 f"- Eligible by modality: `{json.dumps(scan['eligible_by_modality'], sort_keys=True)}`",
                 f"- Min index files: `{scan['min_index_files']}`",
                 f"- Max index files: `{scan['max_index_files']}`",
+                f"- Truncated: `{scan.get('truncated', False)}`",
                 f"- Selected files: `{scan['selected_files']}`",
                 f"- Selected size: `{scan['selected_size_bytes'] / (1024 * 1024):.2f} MiB`",
                 f"- Selected by modality: `{json.dumps(scan['selected_by_modality'], sort_keys=True)}`",
@@ -788,6 +830,11 @@ async def main_async() -> int:
     resource_stop = asyncio.Event()
     resource_samples: list[ResourceSample] = []
     resource_task: asyncio.Task[None] | None = None
+    health: dict[str, Any] | None = None
+    stats: dict[str, Any] | None = None
+    index_result: dict[str, Any] | None = None
+    warm_summary: dict[str, Any] | None = None
+    load_results: list[dict[str, Any]] = []
 
     try:
         if args.start_server:
@@ -805,13 +852,15 @@ async def main_async() -> int:
             args.token,
             index_paths,
             args.index_full,
+            args.min_index_files,
+            args.max_index_files,
+            args.index_confirm_large,
+            args.index_timeout,
             args.poll_interval,
         )
         health = await get_json(args.base_url, args.token, "/health")
         stats = await get_json(args.base_url, args.token, "/stats")
 
-        warm_summary: dict[str, Any] | None = None
-        load_results: list[dict[str, Any]] = []
         if not args.skip_load:
             warm_samples = await warmup(
                 args.base_url,
@@ -880,6 +929,39 @@ async def main_async() -> int:
         print(f"wrote {json_path}")
         print(f"wrote {md_path}")
         return 0
+    except Exception as exc:  # noqa: BLE001 - failed benchmarks should still produce evidence
+        resource_stop.set()
+        if resource_task:
+            await resource_task
+
+        result = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "base_url": args.base_url,
+            "config": args.config,
+            "environment": {
+                "host": platform.node(),
+                "platform": platform.platform(),
+                "python": sys.version.split()[0],
+            },
+            "health": health,
+            "stats": stats,
+            "index": index_result,
+            "scan": scan_result,
+            "warmup": warm_summary,
+            "load": load_results,
+            "resources": summarize_resources(resource_samples),
+            "server_log_tail": server_lines[-80:],
+            "error": {
+                "type": type(exc).__name__,
+                "message": str(exc),
+                "traceback_tail": traceback.format_exc().splitlines()[-60:],
+            },
+        }
+        json_path, md_path = write_reports(result, output_dir, args.label)
+        print(f"wrote {json_path}")
+        print(f"wrote {md_path}")
+        print(f"benchmark failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
     finally:
         resource_stop.set()
         if resource_task:

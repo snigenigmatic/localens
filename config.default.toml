@@ -6,6 +6,10 @@ max_file_mb = 200
 modalities = ["text", "image", "audio", "video", "pdf"]
 text_chunk_tokens = 512
 text_chunk_overlap = 64
+preprocess_workers = 1
+queue_size = 32
+embed_batch_size = 32
+upsert_batch_size = 128
 
 [model]
 id = "jinaai/jina-embeddings-v5-omni-small"
@@ -39,6 +43,7 @@ segment_seconds = 0
 
 [mcp]
 allow_index = false
+benchmark_dir = "benchmarks"
 
 [app]
 offline = true
